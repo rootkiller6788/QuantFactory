@@ -157,24 +157,33 @@ class Reading:
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> "Reading":
-        """`to_dict()` 的逆。`candidate_s`（耗时）**不在产物里**，重建时为 0。"""
-        return cls(
-            spec=QuantSpec.from_dict(d),
-            quality=float(d["quality"]),
-            latency_ms=float(d["latency_ms"]),
-            memory_gb=float(d["memory_gb"]),
-            size_gb=float(d["size_gb"]),
-            nominal_bits=float(d["nominal_bits"]),
-            effective_bits=float(d["effective_bits"]),
-            metadata_bits_per_weight=float(d["metadata_bits_per_weight"]),
-            n_blocks=int(d["n_blocks"]),
-            n_params=int(d["n_params"]),
-            quality_loss=float(d["quality_loss"]),
-            weight_rel_error=float(d["weight_rel_error"]),
-            weight_max_abs_error=float(d["weight_max_abs_error"]),
-            layer_bits={str(k): float(v) for k, v in d.get("layer_bits", {}).items()},
-            notes=list(d.get("notes", [])),
-        )
+        """`to_dict()` 的逆。`candidate_s`（耗时）**不在产物里**，重建时为 0。
+
+        缺字段时把字段名带进异常 —— 裸 `KeyError('quality')` 在一条
+        「读产物 → 重建 108 条读数」的调用栈里分不清是哪个文件、哪一行缺了什么。
+        """
+        try:
+            return cls(
+                spec=QuantSpec.from_dict(d),
+                quality=float(d["quality"]),
+                latency_ms=float(d["latency_ms"]),
+                memory_gb=float(d["memory_gb"]),
+                size_gb=float(d["size_gb"]),
+                nominal_bits=float(d["nominal_bits"]),
+                effective_bits=float(d["effective_bits"]),
+                metadata_bits_per_weight=float(d["metadata_bits_per_weight"]),
+                n_blocks=int(d["n_blocks"]),
+                n_params=int(d["n_params"]),
+                quality_loss=float(d["quality_loss"]),
+                weight_rel_error=float(d["weight_rel_error"]),
+                weight_max_abs_error=float(d["weight_max_abs_error"]),
+                layer_bits={str(k): float(v) for k, v in d.get("layer_bits", {}).items()},
+                notes=list(d.get("notes", [])),
+            )
+        except KeyError as exc:
+            raise ValueError(
+                f"Reading.from_dict 缺少字段 {exc.args[0]!r}"
+            ) from None
 
     def to_dict(self) -> dict[str, Any]:
         return {
