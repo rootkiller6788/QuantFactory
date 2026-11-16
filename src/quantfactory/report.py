@@ -51,6 +51,7 @@ def _md_table(header: Sequence[str], rows: Sequence[Sequence[Any]]) -> list[str]
 
 def render_markdown(run: Any) -> str:
     cfg = run.cfg
+    acc_d = run.acceptance.to_dict()  # 后面多处只读计数，序列化一次即可
     L: list[str] = []
     add = L.append
 
@@ -92,10 +93,10 @@ def render_markdown(run: Any) -> str:
         f"{', '.join(sorted({r.algorithm for r in run.frontier}))}）。")
     add(f"* 设计期望 {len(run.expectations)} 条，**被推翻 {len(refuted)} 条**："
         f"{', '.join(f'`{e.name}`' for e in refuted) if refuted else '无'}。")
-    add(f"* 验收：{run.acceptance.to_dict()['n_thresholds_passed']}/"
-        f"{run.acceptance.to_dict()['n_thresholds']} 条门槛 + "
-        f"{run.acceptance.to_dict()['n_cases_passed']}/"
-        f"{run.acceptance.to_dict()['n_cases']} 条对抗用例通过。")
+    add(f"* 验收：{acc_d['n_thresholds_passed']}/"
+        f"{acc_d['n_thresholds']} 条门槛 + "
+        f"{acc_d['n_cases_passed']}/"
+        f"{acc_d['n_cases']} 条对抗用例通过。")
     add("")
 
     # ------------------------------------------------------------------ 3
@@ -308,7 +309,7 @@ def render_markdown(run: Any) -> str:
     # ------------------------------------------------------------------ 11
     add("## 10. 验收")
     add("")
-    add(f"**{run.acceptance.to_dict()['n_thresholds']} 条门槛**"
+    add(f"**{acc_d['n_thresholds']} 条门槛**"
         f"（阈值全部在 `config.json` 的 `acceptance` 段里）：")
     add("")
     L.extend(_md_table(
@@ -317,7 +318,7 @@ def render_markdown(run: Any) -> str:
          for c in run.acceptance.thresholds],
     ))
     add("")
-    add(f"**{run.acceptance.to_dict()['n_cases']} 条对抗用例**"
+    add(f"**{acc_d['n_cases']} 条对抗用例**"
         "（判据写在 `acceptance.py` 里，**失败 = 代码有 bug**，与门槛失败的含义不同）：")
     add("")
     L.extend(_md_table(
