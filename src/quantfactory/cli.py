@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
-from . import matrix
+from . import __version__, matrix
 from .config import load_config, merge_config, validate_config, version_digest
 from .pipeline import (
     VERSIONED_FILES,
@@ -524,6 +524,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=DEFAULT_OUT,
                    help="产物目录（相对路径按项目根解析）")
     p.add_argument("--json", action="store_true", help="只输出一段 JSON")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
 
     for name in READ_ONLY_COMMANDS:
