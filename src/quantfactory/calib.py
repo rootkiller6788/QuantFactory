@@ -71,12 +71,15 @@ def _cholesky(A: Sequence[Sequence[float]], eps: float) -> list[list[float]]:
     """`A = L·Lᵀ`，`L` 下三角。对角出现非正数时用 `eps` 兜底（阻尼已经在前面加过）。"""
     n = len(A)
     L = [[0.0] * n for _ in range(n)]
+    sumprod = _sumprod
+    sqrt = math.sqrt
+    sqrt_eps = sqrt(eps)
     for i in range(n):
         Li = L[i]
         for j in range(i + 1):
-            s = A[i][j] - _sumprod(Li[:j], L[j][:j])
+            s = A[i][j] - sumprod(Li[:j], L[j][:j])
             if i == j:
-                Li[j] = math.sqrt(s) if s > eps else math.sqrt(eps)
+                Li[j] = sqrt(s) if s > eps else sqrt_eps
             else:
                 Li[j] = s / L[j][j]
     return L
@@ -90,6 +93,7 @@ def cholesky_inverse(A: Sequence[Sequence[float]], eps: float = 1e-15) -> list[l
     """
     n = len(A)
     L = _cholesky(A, eps)
+    sumprod = _sumprod
     # 列访问友好：把 L 转置一份（L_T[k][i] = L[i][k]），否则回代要按列取 L[k][i]
     LT = [[L[i][k] for i in range(n)] for k in range(n)]
     X = [[0.0] * n for _ in range(n)]
@@ -98,11 +102,11 @@ def cholesky_inverse(A: Sequence[Sequence[float]], eps: float = 1e-15) -> list[l
         y = [0.0] * n
         for i in range(n):
             rhs = 1.0 if i == c else 0.0
-            y[i] = (rhs - _sumprod(L[i][:i], y[:i])) / L[i][i]
+            y[i] = (rhs - sumprod(L[i][:i], y[:i])) / L[i][i]
         # Lᵀ x = y  ⇒  Σ_k L[k][i] x[k] = y[i]（k ≥ i）
         x = [0.0] * n
         for i in range(n - 1, -1, -1):
-            s = _sumprod(LT[i][i + 1:], x[i + 1:])
+            s = sumprod(LT[i][i + 1:], x[i + 1:])
             x[i] = (y[i] - s) / L[i][i]
         for i in range(n):
             X[i][c] = x[i]
@@ -121,11 +125,12 @@ def hessian_of(
     d = len(acts_T)
     H = [[0.0] * d for _ in range(d)]
     inv_n = 1.0 / n
+    sumprod = _sumprod
     for j in range(d):
         Aj = acts_T[j]
         Hj = H[j]
         for k in range(j, d):
-            v = _sumprod(Aj, acts_T[k]) * inv_n
+            v = sumprod(Aj, acts_T[k]) * inv_n
             Hj[k] = v
             H[k][j] = v  # 对称，省一半内积
     return H
@@ -152,11 +157,12 @@ def _max_residual(H: Sequence[Sequence[float]], Hinv: Sequence[Sequence[float]])
     """
     n = len(H)
     Hinv_T = [[Hinv[j][k] for j in range(n)] for k in range(n)]
+    sumprod = _sumprod
     worst = 0.0
     for i in range(n):
         Hi = H[i]
         for k in range(n):
-            v = _sumprod(Hi, Hinv_T[k]) - (1.0 if i == k else 0.0)
+            v = sumprod(Hi, Hinv_T[k]) - (1.0 if i == k else 0.0)
             worst = max(worst, abs(v))
     return worst
 
@@ -185,12 +191,14 @@ def build_calib(
 
     # ---- 收集每层的输入激活（先按样本追加，最后一次性转置：acts_T[i][j][b]）
     acts_by_layer: list[list[list[float]]] = [[] for _ in range(n_layers)]
+    sumprod = _sumprod
+    tanh = math.tanh
     for x in X:
         a: list[float] = list(x)
         for i, layer in enumerate(model.layers):
             acts_by_layer[i].append(a)
-            z = [_sumprod(layer.W[o], a) + layer.b[o] for o in range(len(layer.W))]
-            a = [math.tanh(v) for v in z] if layer.activation == "tanh" else z
+            z = [sumprod(layer.W[o], a) + layer.b[o] for o in range(len(layer.W))]
+            a = [tanh(v) for v in z] if layer.activation == "tanh" else z
     # `zip(*samples)` 是 C 层的批量转置；逐样本逐通道 `append` 的写法要跑
     # n × Σ(in_dim) 次 Python 级调用。两种写法产出的数据与顺序完全一致。
     acts_T: list[list[list[float]]] = [
@@ -206,9 +214,10 @@ def build_calib(
     conds: list[float] = []
     residuals: list[float] = []
 
+    fsum = math.fsum
     for i in range(n_layers):
         Ti = acts_T[i]
-        absmean.append([math.fsum(abs(v) for v in col) / n for col in Ti])
+        absmean.append([fsum(abs(v) for v in col) / n for col in Ti])
 
         H = hessian_of(Ti, n)
         _damp(H, damp)
