@@ -315,13 +315,18 @@ def _do_gptq(
                 delta = [orig[o][j] - Wc[o][j] for o in range(out_dim)]
                 if not any(delta):
                     continue
-                for k in range(e, in_dim):
-                    hk = Hi[j][k]
-                    if hk == 0.0:
-                        continue
-                    f = hk / d
-                    for o in range(out_dim):
-                        Wc[o][k] -= delta[o] * f
+                # `f = H⁻¹[j][k]/d` 与 o 无关：先按 k 算一遍系数，
+                # 再按 o 外层更新。每个元素仍按 k 升序做同样的减法，逐位不变。
+                coeff = [
+                    (k, Hi[j][k] / d)
+                    for k in range(e, in_dim)
+                    if Hi[j][k] != 0.0
+                ]
+                for o in range(out_dim):
+                    wrow = Wc[o]
+                    d_o = delta[o]
+                    for k, f in coeff:
+                        wrow[k] -= d_o * f
         for o in range(out_dim):
             layer.W[o] = Wc[o]
     return q
