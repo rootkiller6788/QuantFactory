@@ -157,8 +157,18 @@ def _load_view(
             # 只在 `report` / `visualize` 路径上才会被真正读取。
             products = LazyProducts(out_dir)
             ver = products.get("version.json") or {}
-            if ver.get("version_digest") == version_digest(cfg):
+            expected = version_digest(cfg)
+            on_disk = ver.get("version_digest")
+            if on_disk == expected:
                 return products, True
+            # 「版本对不上」与「文件缺失」要分开说：前者说明产物是另一份配置
+            # 的结果（更危险的那种 —— 它看起来完全合法）。
+            _note(
+                f"[版本] out/ 的产物来自 {on_disk!r}，当前配置是 {expected!r} —— "
+                "将在内存重跑，不写盘"
+            )
+        else:
+            _note(f"[产物] out/ 缺少 {len(missing)} 个文件：{', '.join(missing)}")
     return run_pipeline(cfg).products, False
 
 
