@@ -204,8 +204,10 @@ def _do_rtn(model: Model, spec: QuantSpec, cfg: Mapping[str, Any]) -> Model:
     levels = 1 << bits
     for layer in q.layers:
         g = _g_eff(spec.group, layer.shape[1])
+        # 同一层的所有行等长 ⇒ 块边界只算一次，而不是每行重建一遍。
+        blocks = _blocks(len(layer.W[0]), g)
         for row in layer.W:
-            for s, e in _blocks(len(row), g):
+            for s, e in blocks:
                 row[s:e] = _q_asym(row[s:e], levels)
     return q
 
@@ -224,11 +226,14 @@ def _do_kquant(model: Model, spec: QuantSpec, cfg: Mapping[str, Any]) -> Model:
         bits = max(2, min(bits, 16))
         qmax = (1 << (bits - 1)) - 1
         g = _g_eff(spec.group, layer.shape[1])
+        n = len(layer.W[0])
+        # 超块与子块的边界只依赖层宽与配置，同一层的所有行共用。
+        super_blocks = [
+            (ss, se, list(_blocks(se - ss, g)))
+            for ss, se in _blocks(n, min(sb_size, n))
+        ]
         for row in layer.W:
-            n = len(row)
-            for ss, se in _blocks(n, min(sb_size, n)):
-                # ---- 第一级：每个子块算 scale
-                sub_blocks = [(s, e) for s, e in _blocks(se - ss, g)]
+            for ss, se, sub_blocks in super_blocks:
                 scales: list[float] = []
                 for s, e in sub_blocks:
                     blk = row[ss + s: ss + e]
@@ -352,8 +357,9 @@ def _do_awq(
 
         Ws = [[layer.W[o][j] * s[j] for j in range(in_dim)] for o in range(out_dim)]
         g = _g_eff(spec.group, in_dim)
+        blocks = _blocks(in_dim, g)
         for row in Ws:
-            for a, b in _blocks(in_dim, g):
+            for a, b in blocks:
                 row[a:b] = _q_asym(row[a:b], levels)
         for o in range(out_dim):
             layer.W[o] = [Ws[o][j] / s[j] for j in range(in_dim)]
