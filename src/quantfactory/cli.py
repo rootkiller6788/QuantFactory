@@ -33,9 +33,9 @@ from . import matrix
 from .config import load_config, merge_config, validate_config, version_digest
 from .pipeline import (
     VERSIONED_FILES,
+    LazyProducts,
     dump_default_config,
     missing_products,
-    read_products,
     reconstruct_run,
     run_pipeline,
     write_products,
@@ -153,7 +153,9 @@ def _load_view(
     if not force_memory:
         missing = missing_products(out_dir)
         if not missing:
-            products = read_products(out_dir)
+            # 只读命令只解析自己用得到的文件；report.html / report.md 等大文件
+            # 只在 `report` / `visualize` 路径上才会被真正读取。
+            products = LazyProducts(out_dir)
             ver = products.get("version.json") or {}
             if ver.get("version_digest") == version_digest(cfg):
                 return products, True

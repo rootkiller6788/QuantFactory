@@ -61,6 +61,7 @@ __all__ = [
     "products_of",
     "write_products",
     "read_products",
+    "LazyProducts",
     "missing_products",
     "dump_default_config",
 ]
@@ -484,6 +485,45 @@ def read_products(out_dir: str | Path) -> dict[str, Any]:
         text = p.read_text(encoding="utf-8")
         out[rel] = json.loads(text) if rel.endswith(".json") else text
     return out
+
+
+class LazyProducts(Mapping[str, Any]):
+    """按需读取的产物映射：**只读命令用多少读多少**。
+
+    `check` 只需要 `acceptance.json`，`quality` 只需要 config + readings；
+    原先 `_load_view` 一律把 19 个文件（含体积最大的 report.html / report.md）
+    全读进内存。映射的键仍是 `OUT_FILES`，语义与 `read_products` 的返回一致；
+    缺失文件在访问时表现为 `KeyError`（于是 `Mapping.get` 的默认值也成立）。
+    """
+
+    __slots__ = ("_root", "_cache")
+
+    def __init__(self, out_dir: str | Path) -> None:
+        self._root = Path(out_dir)
+        self._cache: dict[str, Any] = {}
+
+    def __getitem__(self, rel: str) -> Any:
+        if rel not in self._cache:
+            if rel not in OUT_FILES:
+                raise KeyError(rel)
+            p = self._root / rel
+            try:
+                text = p.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                raise KeyError(rel) from None
+            self._cache[rel] = json.loads(text) if rel.endswith(".json") else text
+        return self._cache[rel]
+
+    def __contains__(self, rel: object) -> bool:
+        return isinstance(rel, str) and rel in OUT_FILES and (
+            rel in self._cache or (self._root / rel).is_file()
+        )
+
+    def __iter__(self):
+        return iter(OUT_FILES)
+
+    def __len__(self) -> int:
+        return len(OUT_FILES)
 
 
 def missing_products(out_dir: str | Path) -> list[str]:
