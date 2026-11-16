@@ -129,7 +129,10 @@ class Rng:
         return lo + (hi - lo) * self._r.random()
 
     def randint(self, lo: int, hi: int) -> int:
-        """闭区间 [lo, hi]。"""
+        """闭区间 [lo, hi]。**上界小于下界是调用方的 bug** —— 原实现会
+        静默返回 `lo`，看起来像一个合法的随机整数。"""
+        if hi < lo:
+            raise ValueError(f"randint 的上界 {hi} 小于下界 {lo}")
         return lo + int(self._r.random() * (hi - lo + 1))
 
     def normal(self, mu: float = 0.0, sigma: float = 1.0) -> float:
@@ -151,6 +154,8 @@ class Rng:
         return math.exp(self.normal(mu, sigma))
 
     def bernoulli(self, p: float) -> bool:
+        if not 0.0 <= p <= 1.0:
+            raise ValueError(f"bernoulli 的概率必须在 [0, 1]，得到 {p}")
         return self._r.random() < p
 
     # ---- 序列操作（自己实现，避开 `random.shuffle` / `random.sample`）
