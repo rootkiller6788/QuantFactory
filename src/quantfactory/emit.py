@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -45,8 +46,12 @@ def cell(v: Any) -> str:
     return str(v)
 
 
+# 一次 C 层扫描判断是否需要加引号；`any(c in s for c in ',"\n')` 最坏要扫三遍。
+_NEEDS_QUOTE = re.compile(r'[,"\n]')
+
+
 def _escape(s: str) -> str:
-    return '"' + s.replace('"', '""') + '"' if any(c in s for c in ',"\n') else s
+    return '"' + s.replace('"', '""') + '"' if _NEEDS_QUOTE.search(s) else s
 
 
 def csv_text(header: Sequence[str], rows: Iterable[Sequence[Any]]) -> str:
