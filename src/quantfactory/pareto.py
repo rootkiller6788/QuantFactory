@@ -90,13 +90,18 @@ def fast_non_dominated_sort(items: Sequence, vec: Callable[[object], Sequence[fl
     vecs = [tuple(vec(it)) for it in items]
     dominated_by: list[list[int]] = [[] for _ in range(n)]
     dom_count = [0] * n
+    # 只遍历无序对 {i, j}：一次比较同时更新两个方向。
+    # 原实现按有序对遍历，遇到 `dominates(i, j) == False` 还要再试反向，
+    # 同一对最多比较三次。支配关系是反对称的，没有第三个方向需要知道。
     for i in range(n):
-        for j in range(n):
-            if i == j:
-                continue
-            if dominates(vecs[i], vecs[j]):
+        vi = vecs[i]
+        for j in range(i + 1, n):
+            vj = vecs[j]
+            if dominates(vi, vj):
                 dominated_by[i].append(j)
-            elif dominates(vecs[j], vecs[i]):
+                dom_count[j] += 1
+            elif dominates(vj, vi):
+                dominated_by[j].append(i)
                 dom_count[i] += 1
     fronts: list[list[int]] = []
     cur = [i for i in range(n) if dom_count[i] == 0]
