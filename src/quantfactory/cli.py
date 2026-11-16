@@ -180,23 +180,37 @@ def _payload_quality(products, args) -> dict[str, Any]:
     rs = _readings(products)
     rows = matrix.quality_table(rs, cfg)
     pv = matrix.pivot_quality(rows)
+    base = _baseline(products)
+    spreads = _spreads(pv)
     return {
         "algorithms": pv["algorithms"],
         "rows": [{"precision": p, "group": g,
                   "quality": {a: (pv["cells"][f"{p}|g{g}|{a}"]["quality"]
                                   if f"{p}|g{g}|{a}" in pv["cells"] else None)
                               for a in pv["algorithms"]},
-                  "spread": _spread(pv, p, g)}
+                  "spread": spreads.get((p, g))}
                  for p, g in pv["row_keys"]],
         "n_cells": len(rows),
-        "baseline_quality": (_baseline(products).quality if _baseline(products) else None),
+        # 基线只重建一次；原先三元表达式里 `_baseline(products)` 被求值两次。
+        "baseline_quality": base.quality if base else None,
     }
 
 
-def _spread(pv: Mapping[str, Any], prec: str, grp: int) -> float | None:
-    vals = [pv["cells"][k]["quality"] for k in pv["cells"]
-            if k.startswith(f"{prec}|g{grp}|")]
-    return (max(vals) - min(vals)) if vals else None
+def _spreads(pv: Mapping[str, Any]) -> dict[tuple[str, int], float | None]:
+    """每个 `(precision, group)` 上「算法间质量极差」。一次扫完所有格子。
+
+    原实现为每一行重新扫描全部单元格的前缀，复杂度从 O(格子) 变成
+    O(行数 × 格子)；结果完全相同。
+    """
+    vals: dict[tuple[str, int], list[float]] = {}
+    for key, cell in pv["cells"].items():
+        prec, _, rest = key.partition("|g")
+        grp_s, _, _alg = rest.partition("|")
+        vals.setdefault((prec, int(grp_s)), []).append(cell["quality"])
+    return {
+        k: (max(v) - min(v)) if v else None
+        for k, v in vals.items()
+    }
 
 
 def _payload_frontier(products, args) -> dict[str, Any]:
