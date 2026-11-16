@@ -83,7 +83,19 @@ def write_outputs(out_dir: str | Path, products: Mapping[str, Any]) -> list[str]
     root.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     for rel in sorted(products):
-        p = root / rel
+        rel_s = str(rel)
+        rel_path = Path(rel_s)
+        # `write_outputs` 是公开入口；产物键一旦来自外部（插件、批处理脚本），
+        # `../` 或绝对路径就会把文件写到 out/ 之外。这里把它变成显式错误。
+        if (
+            not rel_s
+            or rel_path.is_absolute()
+            or rel_path.drive
+            or rel_path.root  # Windows 上 "/x" 不是 is_absolute，但 root 是 "\\"
+            or ".." in rel_path.parts
+        ):
+            raise ValueError(f"产物路径必须是 out/ 内的相对路径：{rel_s!r}")
+        p = root / rel_path
         p.parent.mkdir(parents=True, exist_ok=True)
         text = render(products[rel])
         tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
@@ -93,5 +105,5 @@ def write_outputs(out_dir: str | Path, products: Mapping[str, Any]) -> list[str]
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise
-        written.append(str(rel).replace("\\", "/"))
+        written.append(rel_s.replace("\\", "/"))
     return written
