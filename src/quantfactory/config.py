@@ -37,6 +37,8 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+from pathlib import Path
 from typing import Any, Mapping
 
 from .rng import digest_of
@@ -330,10 +332,18 @@ def load_config(path: str) -> dict[str, Any]:
 
 
 def dump_config(cfg: Mapping[str, Any], path: str) -> str:
+    """把配置写成 JSON。**临时文件 + 原子改名**，与产物落盘同一约定：
+    写到一半被打断时，不会留下一个半截却仍能通过 JSON 前缀看起来合法的配置。"""
     text = json.dumps(cfg, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
-    return path
+    p = Path(path)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8", newline="\n")
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return str(p)
 
 
 # --------------------------------------------------------------------------- #
