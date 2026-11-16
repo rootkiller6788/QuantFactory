@@ -223,8 +223,8 @@ def run_pipeline(cfg: Mapping[str, Any]) -> QuantRun:
     # ---- 6) 前沿与选型
     t0 = time.perf_counter()
     frontier = matrix.frontier_of(readings)
-    fsummary = matrix.frontier_summary(frontier, readings, cfg)
     ref = matrix.reference_point(readings, cfg)
+    fsummary = matrix.frontier_summary(frontier, readings, cfg, ref)
     selections = matrix.selections(readings, frontier, cfg)
     timings["frontier_and_selection"] = time.perf_counter() - t0
 
@@ -237,7 +237,7 @@ def run_pipeline(cfg: Mapping[str, Any]) -> QuantRun:
     timings["diff_and_sensitivity"] = time.perf_counter() - t0
 
     corr = matrix.corr([r.memory_gb for r in readings], [r.size_gb for r in readings])
-    delta = matrix.frontier_delta_with_axis_swapped(readings, 2, 3)
+    delta = matrix.frontier_delta_with_axis_swapped(readings, 2, 3, frontier)
 
     run = QuantRun(
         cfg=dict(cfg),
@@ -305,6 +305,8 @@ def reconstruct_run(products: Mapping[str, Any]) -> QuantRun:
     fp16 = Reading.from_dict(rd["baseline"])
 
     frontier = matrix.frontier_of(readings)
+    ref = matrix.reference_point(readings, cfg)
+    fsummary = matrix.frontier_summary(frontier, readings, cfg, ref)
     sens_rows = matrix.calibration_sensitivity(readings, cfg)
 
     return QuantRun(
@@ -326,8 +328,8 @@ def reconstruct_run(products: Mapping[str, Any]) -> QuantRun:
         readings=readings,
         quantized_models={},
         frontier=frontier,
-        frontier_summary=matrix.frontier_summary(frontier, readings, cfg),
-        reference_point=matrix.reference_point(readings, cfg),
+        frontier_summary=fsummary,
+        reference_point=ref,
         quality_rows=matrix.quality_table(readings, cfg),
         diff_rows=matrix.diff_rows(readings, cfg),
         sensitivity_rows=sens_rows,
@@ -341,7 +343,9 @@ def reconstruct_run(products: Mapping[str, Any]) -> QuantRun:
             [r.memory_gb for r in readings], [r.size_gb for r in readings]
         ),
         memory_overhead_gb=memory_overhead_gb(cfg),
-        memory_axis_frontier_delta=matrix.frontier_delta_with_axis_swapped(readings, 2, 3),
+        memory_axis_frontier_delta=matrix.frontier_delta_with_axis_swapped(
+            readings, 2, 3, frontier
+        ),
         n_test=int(products["world.json"]["n_test"]),
         calib_levels=tuple(int(x) for x in products["calibration.json"]["levels"]),
         products=dict(products),

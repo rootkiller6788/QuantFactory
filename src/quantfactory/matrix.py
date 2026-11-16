@@ -229,11 +229,18 @@ def reference_point(
 
 
 def frontier_summary(
-    frontier: Sequence[Reading], readings: Sequence[Reading], cfg: Mapping[str, Any]
+    frontier: Sequence[Reading],
+    readings: Sequence[Reading],
+    cfg: Mapping[str, Any],
+    reference: tuple[float, ...] | None = None,
 ) -> dict[str, Any]:
-    """前沿的结构性读数。**每条结论都要能从这些数里读出来。**"""
+    """前沿的结构性读数。**每条结论都要能从这些数里读出来。**
+
+    `reference` 可由调用方传入 —— 流水线本来就要为选型/超体积算一次参考点，
+    不必在这里按全部候选再扫一遍。
+    """
     vecs = [r.vector() for r in frontier]
-    ref = reference_point(readings, cfg)
+    ref = reference_point(readings, cfg) if reference is None else reference
     axes = tuple(int(a) for a in cfg["matrix"]["knee_axes"])
     ki = pareto.knee_index(vecs, axes) if vecs else 0
     return {
@@ -256,7 +263,12 @@ def frontier_summary(
     }
 
 
-def frontier_delta_with_axis_swapped(readings: Sequence[Reading], i: int, j: int) -> int:
+def frontier_delta_with_axis_swapped(
+    readings: Sequence[Reading],
+    i: int,
+    j: int,
+    frontier: Sequence[Reading] | None = None,
+) -> int:
     """把第 `i` 维换成第 `j` 维之后，前沿集合的**对称差**大小。
 
     用来把「Memory 与 Size 共线」这件事从「一个相关系数」升级成
@@ -269,7 +281,13 @@ def frontier_delta_with_axis_swapped(readings: Sequence[Reading], i: int, j: int
         v[i] = v[j]
         return tuple(v)
 
-    a = {r.spec_id for r in pareto.non_dominated_of(list(readings), lambda r: r.vector())}
+    # 正常前沿在流水线里已经算过；传入就省掉这一次 O(n²) 非支配扫描。
+    normal = (
+        frontier
+        if frontier is not None
+        else pareto.non_dominated_of(list(readings), lambda r: r.vector())
+    )
+    a = {r.spec_id for r in normal}
     b = {r.spec_id for r in pareto.non_dominated_of(list(readings), vec_swapped)}
     return len(a ^ b)
 
