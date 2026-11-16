@@ -300,6 +300,14 @@ def reconstruct_run(products: Mapping[str, Any]) -> QuantRun:
     ⚠️ 拿重建出来的 run 去跑 `run_acceptance` 会失败（那些用例要摸模型），
     这是**故意的** —— 重建路径的用途只有一个：渲染。
     """
+    required = (
+        "config.json", "readings.json", "world.json", "train.json",
+        "calibration.json", "acceptance.json", "expectations.json",
+    )
+    missing = [rel for rel in required if rel not in products]
+    if missing:
+        # 裸 KeyError 只报第一个缺的文件；这里一次列全，方便直接补跑 run。
+        raise ValueError("重建 run 缺少产物：" + "、".join(missing))
     cfg = dict(products["config.json"])
     rd = products["readings.json"]
     readings = [Reading.from_dict(d) for d in rd["candidates"]]
