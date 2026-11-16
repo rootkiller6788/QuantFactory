@@ -220,11 +220,35 @@ def predict(model: Model, x: Sequence[float]) -> int:
 
 
 def accuracy(model: Model, X: Sequence[Sequence[float]], Y: Sequence[int]) -> float:
+    """测试集准确率。**内联前向 + argmax**，不逐样本走 `predict` / `logits_of`。
+
+    这条路径在本项目的度量阶段被调用 `候选数 × 测试集大小`（108 × 512）次，
+    每次省下的函数调用、`model.layers` 属性查找与中间 `logits_of` 包装都会被放大。
+    运算顺序与 `forward(..., keep_acts=False)` 完全一致，结果逐位相同。
+    """
     if not X:
         return 0.0
+    sumprod = _sumprod
+    tanh = math.tanh
+    layers = model.layers
+    hidden = layers[:-1]
+    last = layers[-1]
+    last_W = last.W
+    last_b = last.b
     hit = 0
     for x, y in zip(X, Y):
-        if predict(model, x) == y:
+        a: list[float] = list(x)
+        for layer in hidden:
+            b = layer.b
+            z = [sumprod(row, a) + b[o] for o, row in enumerate(layer.W)]
+            a = [tanh(v) for v in z] if layer.activation == "tanh" else z
+        logits = [sumprod(row, a) + last_b[o] for o, row in enumerate(last_W)]
+        # 严格大于 ⇒ 平局取第一个，与 `predict` 的扫描一致。
+        best, best_v = 0, logits[0]
+        for i in range(1, len(logits)):
+            if logits[i] > best_v:
+                best, best_v = i, logits[i]
+        if best == y:
             hit += 1
     return hit / len(X)
 
