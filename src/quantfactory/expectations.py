@@ -89,16 +89,38 @@ def expectation_summary(items: Sequence[Expectation]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
-def _best(rs: Sequence[Reading], **flt: Any) -> Reading | None:
-    sel = [r for r in rs if all(getattr(r, k) == v for k, v in flt.items())]
-    if not sel:
-        return None
-    return max(sel, key=lambda r: (r.quality, -r.effective_bits))
+class _ReadingsIndex:
+    """按「精度」与「算法 × 精度 × 分组」预建索引。
 
+    `run_expectations` 会反复问「这一格里质量最高的候选是谁」：原实现每次
+    线性扫全部读数（108 条），其中一部分查询完全重复。索引保持原列表顺序，
+    因此 `max` 的平局选择与逐次过滤完全一致。
+    """
 
-def _q(rs: Sequence[Reading], **flt: Any) -> float | None:
-    r = _best(rs, **flt)
-    return None if r is None else r.quality
+    __slots__ = ("all", "by_precision", "by_cell")
+
+    def __init__(self, readings: Sequence[Reading]) -> None:
+        self.all = readings
+        self.by_precision: dict[str, list[Reading]] = {}
+        self.by_cell: dict[tuple[str, str, int], list[Reading]] = {}
+        for r in readings:
+            self.by_precision.setdefault(r.precision, []).append(r)
+            self.by_cell.setdefault((r.algorithm, r.precision, r.group), []).append(r)
+
+    def best(
+        self,
+        *,
+        algorithm: str | None = None,
+        precision: str | None = None,
+        group: int | None = None,
+    ) -> Reading | None:
+        if algorithm is not None and precision is not None and group is not None:
+            sel = self.by_cell.get((algorithm, precision, group), [])
+        elif algorithm is None and group is None and precision is not None:
+            sel = self.by_precision.get(precision, [])
+        else:
+            sel = self.all
+        return max(sel, key=lambda r: (r.quality, -r.effective_bits)) if sel else None
 
 
 def _diff(rows: Sequence[Mapping[str, Any]], axis: str, left: Any, right: Any):
@@ -121,6 +143,7 @@ def run_expectations(result: Any) -> list[Expectation]:
     cfg = result.cfg
     exp = cfg["expectations"]
     rs = result.readings
+    idx = _ReadingsIndex(rs)
     fp16 = result.fp16
     n_test = len(result.world.test_x)
     se = binomial_se(fp16.quality, n_test)
@@ -141,7 +164,9 @@ def run_expectations(result: Any) -> list[Expectation]:
         ))
 
     # ---- 1
-    b2, b4, b8 = _best(rs, precision="int2"), _best(rs, precision="int4"), _best(rs, precision="int8")
+    b2, b4, b8 = (
+        idx.best(precision="int2"), idx.best(precision="int4"), idx.best(precision="int8")
+    )
     d28 = _diff(diffs, "precision", "int2", "int8")
     obs = (
         b2 is not None and b4 is not None and b8 is not None
@@ -200,7 +225,7 @@ def run_expectations(result: Any) -> list[Expectation]:
         for g in groups:
             vals = {}
             for a in algs:
-                r = _best(rs, algorithm=a, precision=p, group=g)
+                r = idx.best(algorithm=a, precision=p, group=g)
                 if r:
                     vals[a] = r.metadata_bits_per_weight
             if vals:
@@ -324,7 +349,7 @@ def run_expectations(result: Any) -> list[Expectation]:
     )
 
     # ---- 11
-    b8 = _best(rs, precision="int8")
+    b8 = idx.best(precision="int8")
     qgap = abs(b8.quality - fp16.quality) if b8 else None
     ratio = (b8.size_gb / fp16.size_gb) if b8 else None
     obs = qgap is not None and ratio is not None and qgap <= se and ratio <= 0.6
@@ -341,8 +366,8 @@ def run_expectations(result: Any) -> list[Expectation]:
     )
 
     # ---- 12
-    b2 = _best(rs, precision="int2")
-    b4 = _best(rs, precision="int4")
+    b2 = idx.best(precision="int2")
+    b4 = idx.best(precision="int4")
     drop = (b4.quality - b2.quality) if (b2 and b4) else None
     obs = drop is not None and drop > 0.03
     add(
@@ -392,7 +417,7 @@ def run_expectations(result: Any) -> list[Expectation]:
     worst = []
     for g in groups:
         for p in precs:
-            r = _best(rs, algorithm="rtn", precision=p, group=g)
+            r = idx.best(algorithm="rtn", precision=p, group=g)
             if r:
                 worst.append((p, g, r.metadata_bits_per_weight, r.nominal_bits))
     obs = any(m >= n - 1e-12 for _, _, m, n in worst)
