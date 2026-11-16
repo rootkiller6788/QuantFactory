@@ -69,7 +69,10 @@ def dedupe(items: Iterable, key: Callable[[object], str]) -> list:
 
 def non_dominated_of(items: Sequence, vec: Callable[[object], Sequence[float]]) -> list:
     """非支配子集。O(n²)，n 是候选数（本项目 n 在几百以内，够用）。"""
-    vecs = [tuple(vec(it)) for it in items]
+    # `vec()` 的约定是返回「可比较的数值序列」；本项目的调用点都返回 tuple。
+    # 这里不再无条件 `tuple(...)` 复制一遍 —— `dominates()` 只做逐维比较，
+    # list / tuple 都可以。非支配集会被前沿、超体积与轴替换检查反复调用。
+    vecs = [vec(it) for it in items]
     keep: list = []
     for i, it in enumerate(items):
         dominated = False
@@ -176,7 +179,8 @@ def hypervolume(points: Sequence[Sequence[float]], ref: Sequence[float]) -> floa
     pts = [p for p in pts if all(p[i] > ref_t[i] for i in range(len(ref_t)))]
     if not pts:
         return 0.0
-    pts = [tuple(p) for p in non_dominated_of(pts, lambda p: p)]
+    # `pts` 已经是 tuple，`non_dominated_of` 返回的就是同一批对象，不必再复制。
+    pts = non_dominated_of(pts, lambda p: p)
     return _hv_rec(pts, ref_t)
 
 
