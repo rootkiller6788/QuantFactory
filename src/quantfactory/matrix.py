@@ -29,7 +29,7 @@ from typing import Any, Mapping, Sequence
 
 from . import pareto
 from .measure import within_budget
-from .schema import Reading, Selection
+from .schema import OBJECTIVES, Reading, Selection
 
 __all__ = [
     "MATRIX_COLUMNS",
@@ -222,6 +222,10 @@ def reference_point(
     """
     margin = float(cfg["matrix"]["hv_ref_margin"])
     vecs = [r.vector() for r in readings]
+    if not vecs:
+        # 空设计空间（例如校准档位把候选全过滤掉）不该在取 vecs[0] 时崩；
+        # 返回一个各维原点，超体积随即为 0，其它读数保持为空。
+        return (0.0,) * len(OBJECTIVES)
     d = len(vecs[0])
     lo = tuple(min(v[k] for v in vecs) for k in range(d))
     hi = tuple(max(v[k] for v in vecs) for k in range(d))
