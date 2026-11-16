@@ -66,6 +66,9 @@ def render_markdown(run: Any) -> str:
     best = max(run.readings, key=lambda r: r.quality)
     budget = [r for r in run.readings
               if r.memory_gb <= float(d["memory_limit_gb"]) and r.latency_ms <= float(d["latency_limit_ms"])]
+    # `Reading` 是 dataclass，`r in budget` 会逐个字段（含嵌套 spec）深比较；
+    # 这里只需知道「是不是同一批对象」，用 id 集合即可。输出不变。
+    budget_ids = {id(r) for r in budget}
     knee_id = run.frontier_summary["knee_spec_id"]
     add("# QuantFactory —— 精度设计空间的一次完整测量")
     add("")
@@ -87,7 +90,7 @@ def render_markdown(run: Any) -> str:
     add(f"* 在 **≤{d['memory_limit_gb']} GB / ≤{d['latency_limit_ms']} ms** 的预算内，"
         f"共有 {len(budget)}/{len(run.readings)} 个候选可用；"
         f"**{len(run.readings) - len(budget)}** 个不可用（全部是 "
-        f"{sorted({r.precision for r in run.readings if r not in budget})}）。")
+        f"{sorted({r.precision for r in run.readings if id(r) not in budget_ids})}）。")
     add(f"* 前沿拐点是 `{knee_id}`；"
         f"**每个算法都在前沿上占有一席之地**（"
         f"{', '.join(sorted({r.algorithm for r in run.frontier}))}）。")
