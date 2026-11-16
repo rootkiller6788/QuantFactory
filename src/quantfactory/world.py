@@ -158,21 +158,25 @@ def _make_prototypes(rng: Rng, n: int, scales: Sequence[float]) -> list[list[flo
     return [[rng.normal(0.0, scales[j]) for j in range(len(scales))] for _ in range(n)]
 
 
-def _min_pairwise_distance(protos: Sequence[Sequence[float]]) -> float:
+def _pairwise_distance_stats(
+    protos: Sequence[Sequence[float]],
+) -> tuple[float, float]:
+    """原型两两距离的 `(最小值, 均值)`。**每个距离只算一次**。
+
+    原实现分两个函数各算一遍全部 `n(n−1)/2` 个 `math.dist`（默认 24 个原型
+    ⇒ 每遍 276 次）。合并后在同一次遍历里同时取最小值和收集距离；
+    均值仍用 `sum(ds)` —— CPython 3.12 起 `sum()` 对浮点走补偿求和，
+    换成逐项累加会差最后一位。
+    """
     best = float("inf")
+    ds: list[float] = []
     for i in range(len(protos)):
         for j in range(i + 1, len(protos)):
-            best = min(best, math.dist(protos[i], protos[j]))
-    return best
-
-
-def _mean_pairwise_distance(protos: Sequence[Sequence[float]]) -> float:
-    ds = [
-        math.dist(protos[i], protos[j])
-        for i in range(len(protos))
-        for j in range(i + 1, len(protos))
-    ]
-    return sum(ds) / len(ds) if ds else 0.0
+            d = math.dist(protos[i], protos[j])
+            ds.append(d)
+            if d < best:
+                best = d
+    return (best if ds else float("inf"), sum(ds) / len(ds) if ds else 0.0)
 
 
 def _sample(rng: Rng, protos: Sequence[Sequence[float]], labels: Sequence[int],
@@ -241,6 +245,7 @@ def build_world(cfg: Mapping[str, Any]) -> World:
     balance = [0] * n_classes
     for y in train_y:
         balance[y] += 1
+    margin, mean_pairwise = _pairwise_distance_stats(protos)
 
     return World(
         d_in=d_in,
@@ -257,8 +262,8 @@ def build_world(cfg: Mapping[str, Any]) -> World:
         scales=scales,
         narrow_dims=[int(j) for j in w["narrow_dims"]],
         wide_dims=[int(j) for j in w["wide_dims"]],
-        margin=_min_pairwise_distance(protos),
-        mean_pairwise_dist=_mean_pairwise_distance(protos),
+        margin=margin,
+        mean_pairwise_dist=mean_pairwise,
         class_balance=balance,
     )
 
