@@ -317,8 +317,15 @@ def merge_config(over: Mapping[str, Any] | None = None) -> dict[str, Any]:
 
 
 def load_config(path: str) -> dict[str, Any]:
-    with open(path, "r", encoding="utf-8") as fh:
-        over = json.load(fh)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            over = json.load(fh)
+    except json.JSONDecodeError as exc:
+        # `json` 自己的消息带行列但不带文件名；从别处调用时不知道是哪份配置坏了。
+        raise ValueError(
+            f"配置文件 {path!r} 不是合法 JSON："
+            f"第 {exc.lineno} 行第 {exc.colno} 列：{exc.msg}"
+        ) from exc
     return merge_config(over)
 
 
