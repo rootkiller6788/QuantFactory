@@ -200,15 +200,17 @@ def render_markdown(run: Any) -> str:
     add("### 有效位宽 ≠ 名义位宽")
     add("")
     rows = []
+    by_id = matrix.by_spec_id(run.readings)  # 循环外建一次；原先每个分组建两遍
+    max_calib = max(run.calib_levels) if run.calib_levels else 0
     for g in cfg["space"]["groups"]:
         for p in ("int4",):
             line = []
             for a in algs:
-                rr = matrix.by_spec_id(run.readings).get(f"{a}|{p}|g{g}|" +
-                     (f"c{max(run.calib_levels)}" if a in ("gptq", "awq") else "none"))
+                rr = by_id.get(f"{a}|{p}|g{g}|" +
+                     (f"c{max_calib}" if a in ("gptq", "awq") else "none"))
                 if rr:
                     line.append(f"{a}: {_f(rr.effective_bits)}")
-            base = matrix.by_spec_id(run.readings).get(f"rtn|{p}|g{g}|none")
+            base = by_id.get(f"rtn|{p}|g{g}|none")
             rows.append([f"{p} g{g}", f"{_f(base.nominal_bits, 1)}", *line,
                          f"{_f(base.metadata_bits_per_weight)}"])
     L.extend(_md_table(["精度/分组", "名义位宽", *algs, "rtn 元数据位/权重"], rows))
@@ -393,7 +395,6 @@ def _failure_boundaries(run: Any) -> list[tuple[str, str]]:
     """**「哪些结论在哪失效」** —— 从数据里生成，不是套话。"""
     cfg = run.cfg
     out: list[tuple[str, str]] = []
-    by_id = matrix.by_spec_id(run.readings)
     se = binomial_se(run.fp16.quality, run.n_test)
 
     # 1) 尺度映射
