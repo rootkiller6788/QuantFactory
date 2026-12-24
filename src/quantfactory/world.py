@@ -155,7 +155,9 @@ def channel_spreads(cfg: Mapping[str, Any], scales: Sequence[float]) -> list[flo
 def _make_prototypes(rng: Rng, n: int, scales: Sequence[float]) -> list[list[float]]:
     """造 `n` 个原型：`proto[k][j] ~ N(0, scales[j]²)`。**不做归一化** ——
     归一化会把刚造出来的尺度差抹掉，而尺度差正是这个世界的核心。"""
-    return [[rng.normal(0.0, scales[j]) for j in range(len(scales))] for _ in range(n)]
+    normal = rng.normal
+    d = len(scales)
+    return [[normal(0.0, scales[j]) for j in range(d)] for _ in range(n)]
 
 
 def _pairwise_distance_stats(
@@ -187,12 +189,18 @@ def _sample(rng: Rng, protos: Sequence[Sequence[float]], labels: Sequence[int],
     「窄通道 ⇒ 大权重」这条因果链就断了。
     """
     k = len(protos)
+    d = len(protos[0]) if protos else 0
+    # 每维的标准差 `noise * scales[j]` 是常量：预先乘好，样本循环里只剩一次乘法。
+    # 左结合下 `(noise * scales[j]) * z` 与原式逐位相同。
+    sigmas = [noise * s for s in scales]
+    rnd = rng.random
+    normal = rng.normal
     xs: list[list[float]] = []
     ys: list[int] = []
     for _ in range(n):
-        p = int(rng.random() * k)
+        p = int(rnd() * k)
         proto = protos[p]
-        xs.append([proto[j] + noise * scales[j] * rng.normal() for j in range(len(proto))])
+        xs.append([proto[j] + sigmas[j] * normal() for j in range(d)])
         ys.append(labels[p])
     return xs, ys
 
