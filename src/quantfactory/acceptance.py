@@ -309,7 +309,14 @@ def run_acceptance(result: Any) -> AcceptanceReport:
     )
 
     # ---- 12. 测试集与校准集不重叠
-    overlap = len(set(hash_rows(result.world.test_x)) & set(hash_rows(result.world.calib_pool)))
+    # 三块分片的逐行哈希各算一次：下面门槛 12 与对抗用例 5 都要用，原先
+    # test / calib 两块会被重复哈希一遍（512 + 384 行 sha256）。
+    split_hashes = {
+        "train": set(hash_rows(result.world.train_x)),
+        "test": set(hash_rows(result.world.test_x)),
+        "calib": set(hash_rows(result.world.calib_pool)),
+    }
+    overlap = len(split_hashes["test"] & split_hashes["calib"])
     at_most(
         "max_test_calib_overlap", overlap,
         "逐行哈希求交；拿测试集当校准集，测出来的质量就是「校准过的那个集合上的质量」",
@@ -323,7 +330,7 @@ def run_acceptance(result: Any) -> AcceptanceReport:
     )
 
     # ---- 对抗用例（需要先有门槛表，`every_threshold_is_wired` 要读它）
-    rep.cases = _adversarial_cases(result, se, rep)
+    rep.cases = _adversarial_cases(result, se, rep, split_hashes)
     return rep
 
 
@@ -416,7 +423,7 @@ def _calibration_independence_violations(cfg: Mapping[str, Any], result: Any) ->
 
 
 def _adversarial_cases(
-    result: Any, se: float, rep: AcceptanceReport
+    result: Any, se: float, rep: AcceptanceReport, split_hashes: Mapping[str, set[str]]
 ) -> list[Case]:
     cfg = result.cfg
     out: list[Case] = []
@@ -453,9 +460,9 @@ def _adversarial_cases(
     out.append(_case_calibration_is_a_prefix(result))
 
     # 5) 三块数据两两不重叠（门槛只管 test∩calib）
-    tr = set(hash_rows(result.world.train_x))
-    te = set(hash_rows(result.world.test_x))
-    ca = set(hash_rows(result.world.calib_pool))
+    tr = split_hashes["train"]
+    te = split_hashes["test"]
+    ca = split_hashes["calib"]
     out.append(Case(
         "all_three_splits_are_pairwise_disjoint",
         not (tr & te) and not (tr & ca) and not (te & ca),
