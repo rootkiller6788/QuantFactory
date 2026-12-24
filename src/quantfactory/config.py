@@ -403,6 +403,8 @@ def validate_config(cfg: Mapping[str, Any]) -> list[str]:
         if not levels:
             bad.append(f"space.calib_sizes 缺少算法 {a!r} 的档位")
             continue
+        if len({int(lv) for lv in levels}) != len(levels):
+            bad.append(f"space.calib_sizes[{a!r}] 有重复档位：{levels}")
         for lv in levels:
             if int(lv) < 0:
                 bad.append(f"算法 {a!r} 的校准档位不能为负：{lv}")

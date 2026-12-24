@@ -69,6 +69,13 @@ def test_validation_rejects_bad_space_early() -> None:
     assert "需要正校准档位" in problems
 
 
+def test_validation_rejects_duplicate_calib_levels() -> None:
+    cfg = default_config()
+    cfg["space"]["calib_sizes"]["gptq"] = [64, 64, 256]
+    problems = "\n".join(validate_config(cfg))
+    assert "gptq" in problems and "重复档位" in problems
+
+
 def test_digests_have_the_declared_scope() -> None:
     cfg = default_config()
     base_protocol = protocol_digest(cfg)
