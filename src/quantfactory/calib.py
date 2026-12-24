@@ -163,7 +163,9 @@ def _max_residual(H: Sequence[Sequence[float]], Hinv: Sequence[Sequence[float]])
         Hi = H[i]
         for k in range(n):
             v = sumprod(Hi, Hinv_T[k]) - (1.0 if i == k else 0.0)
-            worst = max(worst, abs(v))
+            av = abs(v)
+            if av > worst:
+                worst = av
     return worst
 
 
@@ -217,7 +219,8 @@ def build_calib(
     fsum = math.fsum
     for i in range(n_layers):
         Ti = acts_T[i]
-        absmean.append([fsum(abs(v) for v in col) / n for col in Ti])
+        # `map(abs, col)` 在 C 层迭代，省掉生成器逐元素的栈帧开销。
+        absmean.append([fsum(map(abs, col)) / n for col in Ti])
 
         H = hessian_of(Ti, n)
         _damp(H, damp)
@@ -226,7 +229,8 @@ def build_calib(
         hessians_inv.append(Hinv)
 
         diag = [H[j][j] for j in range(len(H))]
-        conds.append(max(diag) / min(diag) if min(diag) > 0 else float("inf"))
+        lo_diag = min(diag)
+        conds.append(max(diag) / lo_diag if lo_diag > 0 else float("inf"))
         residuals.append(_max_residual(H, Hinv))
 
     return CalibStats(
