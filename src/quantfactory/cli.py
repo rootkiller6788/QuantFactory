@@ -586,7 +586,25 @@ def _resolve_cfg(args: argparse.Namespace) -> dict[str, Any]:
     return cfg
 
 
+def _force_utf8_stdio() -> None:
+    """把 stdout / stderr 切到 UTF-8，避免 Windows 的 GBK 控制台在打印
+    `H⁻¹`、`Δ`、`⇒` 这类字符时直接抛 `UnicodeEncodeError`（退出码 1）。
+
+    只对真正的文本流生效：测试里被替换成 `StringIO` 的 stdout 没有
+    `reconfigure`（或可能拒绝参数），失败时静默跳过，不影响原行为。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _force_utf8_stdio()
     args = build_parser().parse_args(list(argv) if argv is not None else None)
     out_dir = str(_anchor(getattr(args, "out", None) or DEFAULT_OUT))
     want_json = bool(getattr(args, "json", False))
