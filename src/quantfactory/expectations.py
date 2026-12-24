@@ -151,7 +151,12 @@ def run_expectations(result: Any) -> list[Expectation]:
     algs = list(cfg["space"]["algorithms"])
     groups = list(cfg["space"]["groups"])
     precs = list(cfg["space"]["precisions"])
-    pv = pivot_quality(quality_table(rs, cfg))
+    # 流水线在进期望之前已经算过主结论表；复用同一份结果，避免把 108 条读数
+    # 再折一次表（两边是同一个纯函数，输入相同则输出逐位相同）。
+    quality_rows = getattr(result, "quality_rows", None)
+    if quality_rows is None:
+        quality_rows = quality_table(rs, cfg)
+    pv = pivot_quality(quality_rows)
     out: list[Expectation] = []
 
     def cell(prec: str, grp: int, alg: str) -> Mapping[str, Any] | None:
@@ -348,8 +353,7 @@ def run_expectations(result: Any) -> list[Expectation]:
         f"= {gap / se:.2f} SE（SE={se:.6f}）" if gap is not None else "缺拐点或选型结果",
     )
 
-    # ---- 11
-    b8 = idx.best(precision="int8")
+    # ---- 11（复用开头的 b8，不重复查索引）
     qgap = abs(b8.quality - fp16.quality) if b8 else None
     ratio = (b8.size_gb / fp16.size_gb) if b8 else None
     obs = qgap is not None and ratio is not None and qgap <= se and ratio <= 0.6
@@ -365,9 +369,7 @@ def run_expectations(result: Any) -> list[Expectation]:
         if qgap is not None and ratio is not None else "缺少 int8 候选",
     )
 
-    # ---- 12
-    b2 = idx.best(precision="int2")
-    b4 = idx.best(precision="int4")
+    # ---- 12（复用开头的 b2 / b4）
     drop = (b4.quality - b2.quality) if (b2 and b4) else None
     obs = drop is not None and drop > 0.03
     add(
