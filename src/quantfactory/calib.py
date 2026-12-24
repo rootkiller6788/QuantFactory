@@ -96,7 +96,7 @@ def cholesky_inverse(A: Sequence[Sequence[float]], eps: float = 1e-15) -> list[l
     sumprod = _sumprod
     # 列访问友好：把 L 转置一份（L_T[k][i] = L[i][k]），否则回代要按列取 L[k][i]
     LT = [[L[i][k] for i in range(n)] for k in range(n)]
-    X = [[0.0] * n for _ in range(n)]
+    cols: list[list[float]] = []
     for c in range(n):
         # L y = e_c
         y = [0.0] * n
@@ -108,9 +108,9 @@ def cholesky_inverse(A: Sequence[Sequence[float]], eps: float = 1e-15) -> list[l
         for i in range(n - 1, -1, -1):
             s = sumprod(LT[i][i + 1:], x[i + 1:])
             x[i] = (y[i] - s) / L[i][i]
-        for i in range(n):
-            X[i][c] = x[i]
-    return X
+        cols.append(x)
+    # 一次转置把列拼成行：省掉每列 n 次 Python 级下标写入（n=64 时 4096 次）。
+    return [list(row) for row in zip(*cols)]
 
 
 def hessian_of(
