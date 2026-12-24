@@ -78,6 +78,62 @@ def test_batch_grads_logits_match_logits_of() -> None:
     assert len(dW) == len(db) == len(model.layers)
 
 
+def test_batch_grads_matches_explicit_column_transpose() -> None:
+    """`zip(*rows)` 批量转置必须与逐元素重建列的参考实现逐位一致（含 B=0 边界）。"""
+    model = _toy_model(seed=6)
+    W_T = transpose_weights(model)
+    r = random.Random(7)
+    X = [[r.uniform(-1.0, 1.0) for _ in range(8)] for _ in range(3)]
+    Y = [0, 1, 2]
+    dW, db, logits = batch_grads(model, W_T, X, Y)
+
+    # 参考实现：显式按列重建 dZ_T / A_T（优化前的写法）
+    layers = model.layers
+    L, B = len(layers), len(X)
+    As: list[list[list[float]]] = [[] for _ in range(L)]
+    Zs: list[list[list[float]]] = [[] for _ in range(L)]
+    for b in range(B):
+        a = list(X[b])
+        for i, layer in enumerate(layers):
+            As[i].append(a)
+            z = [math.sumprod(layer.W[o], a) + layer.b[o] for o in range(len(layer.W))]
+            Zs[i].append(z)
+            a = [math.tanh(v) for v in z] if layer.activation == "tanh" else z
+    D: list[list[float]] = []
+    for b in range(B):
+        z = Zs[L - 1][b]
+        m = max(z)
+        es = [math.exp(v - m) for v in z]
+        s = math.fsum(es)
+        d = [e / s for e in es]
+        d[Y[b]] -= 1.0
+        D.append(d)
+    ref_dW = [[[0.0] * len(l.W[0]) for _ in range(len(l.W))] for l in layers]
+    ref_db = [[0.0] * len(l.b) for l in layers]
+    for i in range(L - 1, -1, -1):
+        layer = layers[i]
+        out_i, in_i = layer.shape
+        dZ_T = [[D[b][o] for b in range(B)] for o in range(out_i)]
+        A_T = [[As[i][b][j] for b in range(B)] for j in range(in_i)]
+        for o in range(out_i):
+            ref_db[i][o] = math.fsum(dZ_T[o])
+            for j in range(in_i):
+                ref_dW[i][o][j] = math.sumprod(dZ_T[o], A_T[j])
+        if i:
+            Aprev, WT = As[i], W_T[i]
+            D = [[math.sumprod(D[b], WT[j]) * (1.0 - Aprev[b][j] ** 2)
+                  for j in range(in_i)] for b in range(B)]
+    assert logits == Zs[-1]
+    assert dW == ref_dW
+    assert db == ref_db
+
+    # B=0：zip(*[]) 不能把 A_T 变成空元组而在 A_T[j] 上越界
+    dW0, db0, logits0 = batch_grads(model, W_T, [], [])
+    assert logits0 == []
+    assert [[len(row) for row in l] for l in dW0] == [[len(l.W[0])] * len(l.W) for l in layers]
+    assert [len(b) for b in db0] == [len(l.b) for l in layers]
+
+
 def test_momentum_step_keeps_weight_transpose_in_sync() -> None:
     model = _toy_model(seed=4)
     W_T = transpose_weights(model)

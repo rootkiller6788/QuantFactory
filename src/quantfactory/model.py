@@ -260,7 +260,8 @@ def accuracy(model: Model, X: Sequence[Sequence[float]], Y: Sequence[int]) -> fl
 
 def _softmax(z: Sequence[float]) -> list[float]:
     m = max(z)
-    es = [math.exp(v - m) for v in z]
+    exp = math.exp
+    es = [exp(v - m) for v in z]
     s = math.fsum(es)
     return [e / s for e in es]
 
@@ -298,17 +299,20 @@ def batch_grads(
     """
     L = len(model.layers)
     B = len(X)
+    sumprod = _sumprod
+    tanh = math.tanh
+    layers = model.layers
 
     # ---- 1) 前向，把每层的输入激活与输出 z 都留下（反向要用）
     As: list[list[list[float]]] = [[] for _ in range(L)]  # As[i][b] = 第 i 层的输入
     Zs: list[list[list[float]]] = [[] for _ in range(L)]  # Zs[i][b] = 第 i 层的线性输出
     for b in range(B):
         a: list[float] = list(X[b])
-        for i, layer in enumerate(model.layers):
+        for i, layer in enumerate(layers):
             As[i].append(a)
-            z = [_sumprod(layer.W[o], a) + layer.b[o] for o in range(len(layer.W))]
+            z = [sumprod(layer.W[o], a) + layer.b[o] for o in range(len(layer.W))]
             Zs[i].append(z)
-            a = [math.tanh(v) for v in z] if layer.activation == "tanh" else z
+            a = [tanh(v) for v in z] if layer.activation == "tanh" else z
 
     # ---- 2) 末层梯度：softmax 交叉熵就是 (p − onehot)
     D: list[list[float]] = []
@@ -323,17 +327,19 @@ def batch_grads(
 
     # ---- 3) 逐层回传；`dW` / `db` 用整批转置后一次算完
     for i in range(L - 1, -1, -1):
-        layer = model.layers[i]
+        layer = layers[i]
         out_i, in_i = layer.shape
-        dZ_T = [[D[b][o] for b in range(B)] for o in range(out_i)]
-        A_T = [[As[i][b][j] for b in range(B)] for j in range(in_i)]
+        # `zip(*rows)` 在 C 层一次转置整批：原先的嵌套推导要跑 B×out + B×in 次
+        # Python 级索引；数据与顺序完全不变（B=0 时退化成等长空行）。
+        dZ_T = list(zip(*D)) if B else [[] for _ in range(out_i)]
+        A_T = list(zip(*As[i])) if B else [[] for _ in range(in_i)]
         dWi, dbi = dW[i], db[i]
         for o in range(out_i):
             row = dZ_T[o]
             dbi[o] = math.fsum(row)
             drow = dWi[o]
             for j in range(in_i):
-                drow[j] = _sumprod(row, A_T[j])
+                drow[j] = sumprod(row, A_T[j])
         if i == 0:
             break
         # dL/dz_prev[j] = (Σ_o D[b][o]·W[i][o][j]) · tanh'(z_prev[j])
@@ -343,7 +349,7 @@ def batch_grads(
         WT = W_T[i]
         D = [
             [
-                _sumprod(D[b], WT[j]) * (1.0 - Aprev[b][j] ** 2)
+                sumprod(D[b], WT[j]) * (1.0 - Aprev[b][j] ** 2)
                 for j in range(in_i)
             ]
             for b in range(B)
