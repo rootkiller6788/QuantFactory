@@ -49,9 +49,17 @@ FP16_COLOR = "#6b7280"
 KNEE_COLOR = "#ea580c"
 
 
+_ESC_TABLE = str.maketrans({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+})
+
+
 def _esc(s: Any) -> str:
-    return (str(s).replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;").replace('"', "&quot;"))
+    # 单次 translate 扫描；链式 replace 要扫四遍，且结果与顺序无关（互不重叠）。
+    return str(s).translate(_ESC_TABLE)
 
 
 class _Chart:
