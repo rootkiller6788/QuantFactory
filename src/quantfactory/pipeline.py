@@ -370,6 +370,11 @@ def products_of(run: QuantRun) -> dict[str, Any]:
     rows = matrix.matrix_rows(run.readings, cfg)
     frontier_ids = {r.spec_id for r in run.frontier}
     frontier_rows = [d for d in rows if d["spec_id"] in frontier_ids]
+    # 选型每行只序列化一次：原写法在列推导式里对每列（9 列）各跑一遍 `to_dict()`。
+    selection_rows = []
+    for s in run.selections:
+        d = s.to_dict()
+        selection_rows.append([d[c] for c in SELECTION_COLUMNS])
 
     products: dict[str, Any] = {
         "config.json": cfg,
@@ -399,9 +404,7 @@ def products_of(run: QuantRun) -> dict[str, Any]:
         "frontier.csv": csv_text(matrix.MATRIX_COLUMNS, [
             [d[c] for c in matrix.MATRIX_COLUMNS] for d in frontier_rows
         ]),
-        "selection.csv": csv_text(SELECTION_COLUMNS, [
-            [s.to_dict()[c] for c in SELECTION_COLUMNS] for s in run.selections
-        ]),
+        "selection.csv": csv_text(SELECTION_COLUMNS, selection_rows),
         "diff.csv": csv_text(matrix.DIFF_COLUMNS, [
             [d[c] for c in matrix.DIFF_COLUMNS] for d in run.diff_rows
         ]),
