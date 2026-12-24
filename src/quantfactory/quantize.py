@@ -174,7 +174,7 @@ def _q_sym(blk: Sequence[float], qmax: int) -> list[float]:
     `rtn` / `gptq` / `awq` 一律用 `_q_asym` —— 三个算法之间的差异必须**只来自机制**
     （补偿 / 缩放），不能混进「非对称 vs 对称」这第二个变量。见 `_do_awq` 的注释。
     """
-    mx = max(abs(v) for v in blk)
+    mx = max(map(abs, blk))
     if mx <= 0.0:
         return [0.0] * len(blk)
     scale = mx / qmax
@@ -237,7 +237,7 @@ def _do_kquant(model: Model, spec: QuantSpec, cfg: Mapping[str, Any]) -> Model:
                 scales: list[float] = []
                 for s, e in sub_blocks:
                     blk = row[ss + s: ss + e]
-                    mx = max(abs(v) for v in blk)
+                    mx = max(map(abs, blk))
                     scales.append(mx / qmax if mx > 0.0 else 0.0)
                 # ---- 第二级：子块 scale 被量化到 8 位（**这一步是 K-quant 的本质**）
                 smax = max(scales) if scales else 0.0
@@ -356,7 +356,7 @@ def _do_awq(
         out_dim, in_dim = layer.shape
         act = stats.act_absmean[li]
         raw = [max(v, 1e-12) ** alpha for v in act]
-        logmean = math.fsum(math.log(v) for v in raw) / len(raw)
+        logmean = math.fsum(map(math.log, raw)) / len(raw)
         norm = math.exp(logmean)
         s = [v / norm for v in raw]
 
