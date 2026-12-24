@@ -80,8 +80,9 @@ def write_outputs(out_dir: str | Path, products: Mapping[str, Any]) -> list[str]
     临时文件名带 pid，避免两个进程同时写同一个 `out/` 时互相覆盖。
     """
     root = Path(out_dir)
-    root.mkdir(parents=True, exist_ok=True)
-    written: list[str] = []
+    # 先校验**全部**键再动盘：若一边写一边校验，排在前面的合法文件已经落地，
+    # 后面的非法键才抛错 —— 调用方看到异常，磁盘上却留着一份半截产物。
+    planned: list[tuple[str, Path]] = []
     for rel in sorted(products):
         rel_s = str(rel)
         rel_path = Path(rel_s)
@@ -95,9 +96,14 @@ def write_outputs(out_dir: str | Path, products: Mapping[str, Any]) -> list[str]
             or ".." in rel_path.parts
         ):
             raise ValueError(f"产物路径必须是 out/ 内的相对路径：{rel_s!r}")
+        planned.append((rel_s, rel_path))
+
+    root.mkdir(parents=True, exist_ok=True)
+    written: list[str] = []
+    for rel_s, rel_path in planned:
         p = root / rel_path
         p.parent.mkdir(parents=True, exist_ok=True)
-        text = render(products[rel])
+        text = render(products[rel_s])
         tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
         try:
             tmp.write_text(text, encoding="utf-8", newline="\n")

@@ -70,3 +70,12 @@ if os.name == "nt":  # 盘符相对路径只在 Windows 上有意义
 def test_write_outputs_rejects_paths_outside_out_dir(tmp_path: Path, bad: str) -> None:
     with pytest.raises(ValueError):
         write_outputs(tmp_path, {bad: "x"})
+
+
+def test_write_outputs_validates_all_paths_before_writing(tmp_path: Path) -> None:
+    """非法键排在合法键之后时，也不能留下已写出的半截产物。"""
+    # 排序后 "a.txt" 在 "zz/../bad.txt" 之前
+    with pytest.raises(ValueError):
+        write_outputs(tmp_path, {"a.txt": "x", "zz/../bad.txt": "y"})
+    assert not (tmp_path / "a.txt").exists()
+    assert list(tmp_path.iterdir()) == []
