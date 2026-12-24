@@ -89,11 +89,12 @@ def _per_algorithm(result: Any) -> list[dict[str, Any]]:
             out.append({"algorithm": name, "candidates": 0})
             continue
         n = len(rs)
+        total_s = sum(r.candidate_s for r in rs)
         out.append({
             "algorithm": name,
             "candidates": n,
-            "candidate_seconds": round(sum(r.candidate_s for r in rs), 4),
-            "mean_candidate_ms": round(1000.0 * sum(r.candidate_s for r in rs) / n, 4),
+            "candidate_seconds": round(total_s, 4),
+            "mean_candidate_ms": round(1000.0 * total_s / n, 4),
             "mean_effective_bits": round(sum(r.effective_bits for r in rs) / n, 6),
             "mean_metadata_bits_per_weight": round(
                 sum(r.metadata_bits_per_weight for r in rs) / n, 6
