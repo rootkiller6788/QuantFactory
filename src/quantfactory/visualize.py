@@ -160,11 +160,12 @@ def _ticks(lo: float, hi: float, n: int = 5) -> list[float]:
 # --------------------------------------------------------------------------- #
 
 
-def _fig_quality_vs_precision(run: Any) -> str:
+def _fig_quality_vs_precision(run: Any, pv: Mapping[str, Any] | None = None) -> str:
     cfg = run.cfg
     precs = list(cfg["space"]["precisions"])
     bits = [float(cfg["quant"]["bit_widths"][p]) for p in precs]
-    pv = matrix.pivot_quality(run.quality_rows)
+    if pv is None:
+        pv = matrix.pivot_quality(run.quality_rows)
     algs = pv["algorithms"]
 
     vals: dict[str, list[float | None]] = {}
@@ -258,7 +259,8 @@ def _fig_frontier(run: Any) -> str:
         ch.circle(ch.px(r.size_gb), ch.py(r.quality), 3.6, SERIES.get(r.algorithm, INK))
 
     knee_id = run.frontier_summary["knee_spec_id"]
-    knee = matrix.by_spec_id(run.readings).get(knee_id or "")
+    # 拐点一定在前沿里：只在前沿上找，不必为这一个点给全部读数建索引。
+    knee = next((r for r in run.frontier if r.spec_id == knee_id), None)
     if knee is not None:
         kx, ky = ch.px(knee.size_gb), ch.py(knee.quality)
         ch.circle(kx, ky, 7.0, "none", KNEE_COLOR, 2.2)
@@ -276,9 +278,10 @@ def _fig_frontier(run: Any) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def _fig_int2_algorithm_group(run: Any) -> str:
+def _fig_int2_algorithm_group(run: Any, pv: Mapping[str, Any] | None = None) -> str:
     cfg = run.cfg
-    pv = matrix.pivot_quality(run.quality_rows)
+    if pv is None:
+        pv = matrix.pivot_quality(run.quality_rows)
     algs = pv["algorithms"]
     groups = list(cfg["space"]["groups"])
     vals: dict[tuple[str, int], float | None] = {}
@@ -500,7 +503,7 @@ Latency / Memory / Size 全部来自成本模型；系数在
 </div>
 
 <h2>1. 质量 × 位宽：位宽买到多少质量</h2>
-{_fig_quality_vs_precision(run)}
+{_fig_quality_vs_precision(run, pv)}
 
 <h2>2. 主结论表</h2>
 <p class="sub">每格是该 (位宽, 分组, 算法) 上质量最高的候选（跨校准档位取最好）。
@@ -515,7 +518,7 @@ Latency / Memory / Size 全部来自成本模型；系数在
 {_tbl(["规则", "选中", "质量", "体积 GB", "延迟 ms", "可行"], sel_rows)}
 
 <h2>5. 算法差异集中在 int2</h2>
-{_fig_int2_algorithm_group(run)}
+{_fig_int2_algorithm_group(run, pv)}
 
 <h2>6. 名义位宽 ≠ 有效位宽</h2>
 {_fig_effective_bits(run)}
