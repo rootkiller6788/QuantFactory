@@ -168,8 +168,9 @@ class Rng:
     def shuffled(self, seq: Sequence[Any]) -> list[Any]:
         """Fisher–Yates。**返回新列表**，不改入参 —— 调用点经常要保留原顺序做对照。"""
         out = list(seq)
+        rnd = self._r.random
         for i in range(len(out) - 1, 0, -1):
-            j = int(self._r.random() * (i + 1))
+            j = int(rnd() * (i + 1))
             out[i], out[j] = out[j], out[i]
         return out
 
@@ -214,8 +215,9 @@ class Rng:
             return self.shuffled(list(range(n)))
         swapped: dict[int, int] = {}
         out: list[int] = []
+        rnd = self._r.random
         for i in range(k):
-            j = i + int(self._r.random() * (n - i))
+            j = i + int(rnd() * (n - i))
             vi = swapped.get(i, i)
             vj = swapped.get(j, j)
             swapped[i] = vj
@@ -234,7 +236,8 @@ class Rng:
         n = len(seq)
         if n == 0:
             return []
-        return [seq[int(self._r.random() * n)] for _ in range(k)]
+        rnd = self._r.random
+        return [seq[int(rnd() * n)] for _ in range(k)]
 
     # ---- 单纯形（权重搜索的提案分布）
 
